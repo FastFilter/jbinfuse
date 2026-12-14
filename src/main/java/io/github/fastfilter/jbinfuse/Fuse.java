@@ -55,6 +55,12 @@ final class Fuse {
       double sizeFactor = Math.max(1.125, 0.875 + 0.25 * Math.log(1_000_000) / Math.log(size));
       long capacity = Math.round(size * sizeFactor);
       long segments = (capacity + segmentLength - 1) / segmentLength;
+      // Match binaryfusefilter.h: keep >= 32 peelable segments above segmentLength 256 so sizes
+      // near segment-length transitions peel reliably.
+      while (segmentLength > 256 && segments < 32 + (ARITY - 1)) {
+        segmentLength /= 2;
+        segments = (capacity + segmentLength - 1) / segmentLength;
+      }
       long segmentCount = segments <= ARITY - 1 ? 1 : segments - (ARITY - 1);
       long arrayLength = (segmentCount + ARITY - 1) * segmentLength;
       if (HEADER_SIZE + arrayLength * (bits / 8) > Integer.MAX_VALUE - 64) {

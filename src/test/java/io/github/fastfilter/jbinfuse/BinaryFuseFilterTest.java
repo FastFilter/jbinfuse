@@ -524,4 +524,51 @@ class BinaryFuseFilterTest {
       }
     }
   }
+
+  @Test
+  void layoutKeepsAtLeast32SegmentsAbove256() {
+    for (int bits : new int[] {8, 16}) {
+      for (int size = 1; size <= 100_000; size++) {
+        Fuse.Layout layout = Fuse.Layout.forSize(size, bits);
+        if (layout.segmentLength() > 256) {
+          assertTrue(
+              layout.segmentCount() >= 32,
+              "bits=" + bits + " size=" + size + " had segmentLength=" + layout.segmentLength()
+                  + " with only segmentCount=" + layout.segmentCount());
+        }
+      }
+      for (int size :
+          new int[] {125_000, 415_000, 1_000_000, 10_000_000, 100_000_000, 500_000_000}) {
+        Fuse.Layout layout = Fuse.Layout.forSize(size, bits);
+        assertTrue(
+            layout.segmentCount() >= 32,
+            "bits=" + bits + " size=" + size + " had segmentLength=" + layout.segmentLength()
+                + " with only segmentCount=" + layout.segmentCount());
+      }
+    }
+  }
+
+  @Test
+  void boundarySizesPeelInFewAttempts() {
+    // Sizes right below arrayLength jumps where omitting binaryfusefilter.h's minimum-segment
+    // guard dropped segmentCount to 7..20 and caused peeling to fail up to ~50% of the time.
+    int worst = 0;
+    for (int size : new int[] {3_551, 11_521, 12_372, 37_454}) {
+      Fuse.Layout layout = Fuse.Layout.forSize(size, 8);
+      for (int seed = 0; seed < 10; seed++) {
+        long[] keys = randomKeys(size, 1000L * size + seed);
+        worst = Math.max(worst, Fuse.peel(keys, size, layout).attempts());
+      }
+    }
+    assertTrue(worst <= 5, "needed " + worst + " attempts at boundary sizes");
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {8, 16})
+  void boundarySizesNoFalseNegatives(int bits) {
+    for (int size : new int[] {3_551, 11_521, 12_372, 37_454}) {
+      long[] keys = randomKeys(size, 1000L * size + bits);
+      assertAllPresent(build(bits, keys), keys);
+    }
+  }
 }
